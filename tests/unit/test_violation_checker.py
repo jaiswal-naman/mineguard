@@ -318,3 +318,18 @@ def test_near_machine_cooldown_then_alerts_again():
         assert checker.check_tracks(1, worker, extra=near) == []
     with patch("time.time", return_value=1062.0):
         assert types(checker.check_tracks(1, worker, extra=near)) == ["NEAR-Machine"]
+
+
+def test_a_missed_look_does_not_restart_the_fire_quiet_period():
+    checker = ViolationChecker(cooldown_seconds=60, persist_seconds=10)
+    with patch("time.time", return_value=1000.0):
+        checker.check_scene(1, {"FIRE": 0.8})
+    with patch("time.time", return_value=1003.0):
+        assert types(checker.check_scene(1, {"FIRE": 0.8})) == ["FIRE"]
+    with patch("time.time", return_value=1005.0):
+        checker.check_scene(1, {})  # the model missed it once
+    for t in (1006.0, 1009.0, 1012.0, 1030.0):
+        with patch("time.time", return_value=t):
+            assert checker.check_scene(1, {"FIRE": 0.8}) == []
+    with patch("time.time", return_value=1064.0):
+        assert types(checker.check_scene(1, {"FIRE": 0.8})) == ["FIRE"]

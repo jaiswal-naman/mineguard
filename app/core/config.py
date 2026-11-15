@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     FRAMES_DIR: str = "violation_frames"
 
     # Alert timing
-    ALERT_COOLDOWN_SECONDS: int = 10
+    ALERT_COOLDOWN_SECONDS: int = 60
     VIOLATION_PERSIST_SECONDS: int = 10
 
     # Email

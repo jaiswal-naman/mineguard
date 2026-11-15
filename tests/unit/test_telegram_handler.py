@@ -85,3 +85,16 @@ async def test_empty_token_sends_nothing():
         raise AssertionError("must not be called")
 
     assert await handler(responder, token="").send(event()) is False
+
+
+async def test_the_bot_token_never_reaches_the_log(caplog):
+    import logging
+
+    from app.core.logging import configure_root_logger
+
+    configure_root_logger("INFO")
+    caplog.set_level(logging.DEBUG, logger="app")
+    caplog.set_level(logging.INFO)
+    for responder in (lambda r: httpx.Response(200, json={"ok": True}), lambda r: httpx.Response(401)):
+        await handler(responder, token="123:SECRET").send(event())
+    assert "SECRET" not in caplog.text

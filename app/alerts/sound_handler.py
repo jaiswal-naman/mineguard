@@ -11,13 +11,17 @@ from app.core.violation_checker import ViolationEvent
 
 logger = get_logger(__name__)
 
+# These interrupt a helmet, jacket or machine sound that is already playing
+URGENT_TYPES = {"FIRE", "SMOKE", "MAN-Down"}
+
 
 class SoundHandler(AlertHandler):
     """Plays a siren and then a Hindi sentence on this computer's speaker.
 
     ``send`` returns at once and plays in the background, so the camera loop never waits for the
     sound. Only one sound plays at a time; an event that arrives meanwhile is skipped here (it is
-    still saved and sent to Telegram).
+    still saved and sent to Telegram), except that fire, smoke and a man down interrupt a less
+    urgent sound. A player that hangs is stopped after ``siren_seconds + 15`` seconds.
     """
 
     handler_type = "sound"
@@ -38,7 +42,10 @@ class SoundHandler(AlertHandler):
         self.voice_name = voice_name if voice_name is not None else settings.VOICE_NAME
         self.platform = platform if platform is not None else sys.platform
         self._playing = False
+        self._urgent = False
         self._task: asyncio.Task | None = None
+        self._process = None
+        self.max_seconds = self.siren_seconds + 15
 
     def _commands(self, violation_type: str) -> list[list[str]] | None:
         """The programs to run, in order; None when this computer has no known sound player."""
@@ -59,9 +66,13 @@ class SoundHandler(AlertHandler):
         return commands
 
     async def send(self, violation: ViolationEvent) -> bool:
+        urgent = violation.violation_type in URGENT_TYPES
         if self._playing:
-            logger.info("Sound already playing, skipped")
-            return True
+            if not (urgent and not self._urgent):
+                logger.info("Sound already playing, skipped")
+                return True
+            logger.info("Sound interrupted for a more urgent alert")
+            await self._stop_current()
         commands = self._commands(violation.violation_type)
         if commands is None:
             logger.warning("No sound player on this computer, sound skipped")
@@ -69,19 +80,45 @@ class SoundHandler(AlertHandler):
         if not commands:
             return True
         self._playing = True
+        self._urgent = urgent
         self._task = asyncio.create_task(self._play(commands))
         return True
+
+    async def _stop_current(self) -> None:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+
+    def _kill(self) -> None:
+        if self._process is not None and self._process.returncode is None:
+            try:
+                self._process.kill()
+            except ProcessLookupError:
+                pass
 
     async def _play(self, commands: list[list[str]]) -> None:
         try:
             for command in commands:
-                process = await asyncio.create_subprocess_exec(
+                self._process = await asyncio.create_subprocess_exec(
                     *command,
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
-                await process.wait()
+                try:
+                    await asyncio.wait_for(self._process.wait(), timeout=self.max_seconds)
+                except asyncio.TimeoutError:
+                    logger.error("Sound player stuck, stopped")
+                    self._kill()
+                    return
+        except asyncio.CancelledError:
+            self._kill()
+            raise
         except Exception as exc:
             logger.error("Sound failed: %s", exc)
         finally:
             self._playing = False
+            self._urgent = False
+            self._process = None

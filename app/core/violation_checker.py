@@ -79,6 +79,7 @@ class ViolationChecker:
         self._states: dict[int, _CameraState] = {}
         self._track_states: dict[tuple[int, int], _TrackState] = {}
         self._scene_states: dict[tuple[int, str], _SceneState] = {}
+        self._scene_last_alert: dict[tuple[int, str], float] = {}
 
     def _get_state(self, camera_id: int) -> _CameraState:
         if camera_id not in self._states:
@@ -254,11 +255,14 @@ class ViolationChecker:
                 self._scene_states.pop(key, None)
                 continue
             state = self._scene_states.setdefault(key, _SceneState(since=now))
+            # The quiet period lives outside the state, so a look that misses the fire does not
+            # forget that it was just announced.
             if (
                 now - state.since >= self.persist_by_type[kind]
-                and now - state.last_alert_time >= self.cooldown_seconds
+                and now - self._scene_last_alert.get(key, 0.0) >= self.cooldown_seconds
             ):
                 state.last_alert_time = now
+                self._scene_last_alert[key] = now
                 logger.info("%s on camera %d for %.1fs", kind, camera_id, now - state.since)
                 events.append(
                     ViolationEvent(
@@ -283,5 +287,7 @@ class ViolationChecker:
         self._states.pop(camera_id, None)
         for key in [k for k in self._scene_states if k[0] == camera_id]:
             del self._scene_states[key]
+        for key in [k for k in self._scene_last_alert if k[0] == camera_id]:
+            del self._scene_last_alert[key]
         for key in [k for k in self._track_states if k[0] == camera_id]:
             del self._track_states[key]

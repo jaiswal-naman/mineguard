@@ -8,10 +8,11 @@ import httpx
 from app.alerts.base import AlertHandler
 from app.alerts.texts import format_caption
 from app.core.config import settings
-from app.core.logging import get_logger
+from app.core.logging import get_logger, quiet_http_loggers
 from app.core.violation_checker import ViolationEvent
 
 logger = get_logger(__name__)
+quiet_http_loggers()
 
 API = "https://api.telegram.org"
 CAPTION_LIMIT = 1024  # Telegram refuses a photo caption longer than this

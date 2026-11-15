@@ -21,6 +21,13 @@ class LineSpec:
     def __post_init__(self) -> None:
         if self.in_side not in _SIDE_OFFSET:
             raise ValueError(f"in_side must be one of {sorted(_SIDE_OFFSET)}, not {self.in_side!r}")
+        (sx, sy), (ex, ey) = self.start, self.end
+        dx, dy = _SIDE_OFFSET[self.in_side]
+        if (ex - sx) * dy - (ey - sy) * dx == 0:
+            raise ValueError(
+                f"in_side {self.in_side!r} lies along the line; use above/below for a flat line "
+                "and left/right for an upright one"
+            )
 
 
 def load_count_lines(path: str) -> dict[int, LineSpec]:

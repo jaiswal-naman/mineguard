@@ -111,3 +111,63 @@ async def test_send_returns_before_a_long_sound_ends(monkeypatch):
     release.set()
     await handler._task
     assert handler._playing is False
+
+
+class HangingProcess:
+    """A player that only finishes when released, and remembers being killed."""
+
+    def __init__(self, release: asyncio.Event, killed: list):
+        self.release, self.killed, self.returncode = release, killed, None
+
+    async def wait(self):
+        await self.release.wait()
+        return 0
+
+    def kill(self):
+        self.killed.append(True)
+        self.returncode = -9
+        self.release.set()
+
+
+def patch_hanging(monkeypatch, calls: list, killed: list):
+    async def fake_exec(*command, **_):
+        calls.append(list(command))
+        return HangingProcess(asyncio.Event(), killed)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+
+async def test_fire_interrupts_a_helmet_sound(monkeypatch):
+    calls, killed = [], []
+    patch_hanging(monkeypatch, calls, killed)
+    handler = SoundHandler(siren_file="siren.wav", platform="darwin")
+    await handler.send(event("NO-Hardhat"))
+    await asyncio.sleep(0)
+    assert await handler.send(event("FIRE")) is True
+    await asyncio.sleep(0)
+    assert killed == [True]  # the helmet siren was stopped
+    assert calls[-1][0] == "afplay" and handler._urgent is True
+    handler._kill()
+    await handler._task
+
+
+async def test_a_helmet_event_does_not_interrupt_a_fire_sound(monkeypatch):
+    calls, killed = [], []
+    patch_hanging(monkeypatch, calls, killed)
+    handler = SoundHandler(siren_file="siren.wav", platform="darwin")
+    await handler.send(event("FIRE"))
+    await asyncio.sleep(0)
+    await handler.send(event("NO-Hardhat"))
+    assert killed == [] and len(calls) == 1
+    handler._kill()
+    await handler._task
+
+
+async def test_a_stuck_player_is_stopped_and_sound_works_again(monkeypatch):
+    calls, killed = [], []
+    patch_hanging(monkeypatch, calls, killed)
+    handler = SoundHandler(siren_file="siren.wav", platform="darwin")
+    handler.max_seconds = 0.05
+    await handler.send(event("NO-Hardhat"))
+    await handler._task
+    assert killed == [True] and handler._playing is False

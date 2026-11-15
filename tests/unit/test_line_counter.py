@@ -73,3 +73,13 @@ def test_a_bad_count_file_gives_no_lines_and_does_not_crash(tmp_path):
     not_json.write_text("{ this is not json")
     assert load_count_lines(str(wrong_word)) == {}
     assert load_count_lines(str(not_json)) == {}
+
+
+def test_an_inside_side_along_the_line_is_refused(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError):
+        LineSpec(start=(0.5, 0.0), end=(0.5, 1.0), in_side="below")  # upright line, "below" is along it
+    file = tmp_path / "count_lines.json"
+    file.write_text(json.dumps({"1": {"start": [0.5, 0.0], "end": [0.5, 1.0], "in_side": "below"}}))
+    assert load_count_lines(str(file)) == {}
