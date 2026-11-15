@@ -110,6 +110,7 @@ async function loadDashboard() {
   const sel = $('#dash-camera');
   sel.innerHTML = running.length ? running.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('') : '<option>No camera running</option>';
   sel.disabled = !running.length;
+  $('#dash-photo').disabled = !running.length;
   if (running.length) {
     if (!running.some((c) => c.id === state.dashCamera)) state.dashCamera = running[0].id;
     sel.value = String(state.dashCamera);
@@ -120,6 +121,24 @@ async function loadDashboard() {
   renderChecks(); loadDashAlerts(); loadInside(); loadDashCounts();
 }
 $('#dash-camera').addEventListener('change', (e) => { state.dashCamera = Number(e.target.value); openStream(state.dashCamera); });
+// Take photo: a 3 second countdown, then the newest full-size picture is saved on this computer
+$('#dash-photo').addEventListener('click', async () => {
+  if (state.dashCamera == null) return;
+  const btn = $('#dash-photo'), box = $('#dash-count');
+  btn.disabled = true; box.hidden = false;
+  for (const n of [3, 2, 1]) { box.textContent = n; await new Promise((r) => setTimeout(r, 1000)); }
+  box.hidden = true;
+  try {
+    const r = await send('POST', `/cameras/${state.dashCamera}/snapshot`);
+    state.photos = (state.photos || 0) + 1;
+    $('#modal-img').src = `${r.detected_url}?t=${Date.now()}`;
+    $('#modal-cap').textContent = `Photo ${state.photos} saved. Close this and press Take photo again for another.`;
+  } catch (err) {
+    $('#modal-img').removeAttribute('src');
+    $('#modal-cap').textContent = err.message;
+  }
+  $('#modal').hidden = false; btn.disabled = false;
+});
 function openStream(id) {
   $('#dash-stream').src = `${API}/stream/${id}?t=${Date.now()}`;
   $('#dash-stream').hidden = false; $('#dash-empty').hidden = true;

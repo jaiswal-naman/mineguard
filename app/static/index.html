@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MineGuard AI</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body>
 <div class="shell">
@@ -33,10 +33,14 @@
         <div class="card video-card">
           <div class="card-head">
             <h2>Live camera</h2>
-            <select id="dash-camera" aria-label="Camera"></select>
+            <div class="row">
+              <button class="btn primary" id="dash-photo" type="button" disabled>Take photo</button>
+              <select id="dash-camera" aria-label="Camera"></select>
+            </div>
           </div>
           <div class="video-wrap">
             <img id="dash-stream" alt="Live camera with detection boxes" hidden>
+            <div id="dash-count" class="countdown" hidden></div>
             <div id="dash-empty" class="empty">No camera is running. Open <a href="#cameras">Cameras</a> and start one.</div>
           </div>
           <div class="stripe"></div>
@@ -175,7 +179,7 @@
   </div>
 </div>
 
-<script src="content.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="content.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

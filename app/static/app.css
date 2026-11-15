@@ -95,7 +95,7 @@ main { padding: 26px 30px 60px; min-width: 0; }
 /* Video */
 .video-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .video-card .card-head { padding: 14px 16px 0; }
-.video-wrap { background: #0c0d0f; aspect-ratio: 4 / 3; display: grid; place-items: center; margin-top: 12px; }
+.video-wrap { position: relative; background: #0c0d0f; aspect-ratio: 4 / 3; display: grid; place-items: center; margin-top: 12px; }
 .video-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .empty { color: #b9b8b3; text-align: center; padding: 24px; }
 .empty a { color: #fbbf24; }
@@ -242,3 +242,7 @@ select, input { font: inherit; font-size: 14px; padding: 8px 10px; border-radius
   .grid.two { grid-template-columns: 1fr; }
   .feature-grid, .usecase-grid { grid-template-columns: 1fr; }
 }
+
+/* Photo countdown over the live video */
+.countdown { position: absolute; inset: 0; display: grid; place-items: center; font-size: 140px; font-weight: 800; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.65); background: rgba(0,0,0,.18); }
+.countdown[hidden] { display: none; }

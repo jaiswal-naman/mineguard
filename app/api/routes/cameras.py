@@ -136,3 +136,19 @@ async def stop_camera(
     cam.is_active = False
     await db.commit()
     return {"status": "stopped", "camera_id": camera_id}
+
+
+@router.post("/{camera_id}/snapshot")
+async def take_snapshot(camera_id: int, request: Request):
+    """Save the camera's newest full-size picture (plain and with detection boxes)."""
+    from app.api.routes.violations import frame_url_for
+
+    manager: CameraManager = get_camera_manager(request)
+    result = manager.snapshot(camera_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="The camera is not running yet. Start it and try again.")
+    return {
+        "raw_url": frame_url_for(result["raw_path"]),
+        "detected_url": frame_url_for(result["detected_path"]),
+        **result,
+    }

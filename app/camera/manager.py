@@ -65,6 +65,8 @@ class _CameraEntry:
     source: CameraSource
     task: asyncio.Task | None = None
     latest_frame: bytes | None = None  # JPEG bytes for MJPEG stream
+    latest_raw: np.ndarray | None = None  # newest full-size camera picture
+    latest_full: np.ndarray | None = None  # the same picture with boxes and labels
     latest_counts: dict = field(default_factory=dict)
     alert_sent_until: float = 0.0  # show overlay until this timestamp
     tracker: IoUTracker | None = None
@@ -319,6 +321,7 @@ class CameraManager:
                     flags=flags,
                     fire_seen=sorted(fire_seen) if fire_seen else None,
                 )
+                entry.latest_raw, entry.latest_full = frame, annotated
                 resized = cv2.resize(annotated, (640, 480))
                 _, jpeg = cv2.imencode(".jpg", resized, [cv2.IMWRITE_JPEG_QUALITY, 70])
                 entry.latest_frame = jpeg.tobytes()
@@ -350,6 +353,20 @@ class CameraManager:
         subs = self._ws_subscribers.get(camera_id, [])
         if q in subs:
             subs.remove(q)
+
+    def snapshot(self, camera_id: int) -> dict | None:
+        """Save the newest full-size picture of a camera, plain and with boxes. None if no picture yet."""
+        entry = self._entries.get(camera_id)
+        if entry is None or entry.latest_raw is None or entry.latest_full is None:
+            return None
+        folder = os.path.join(settings.FRAMES_DIR, "snapshots")
+        os.makedirs(folder, exist_ok=True)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        raw_path = os.path.join(folder, f"cam{camera_id}_{stamp}_raw.jpg")
+        detected_path = os.path.join(folder, f"cam{camera_id}_{stamp}_detected.jpg")
+        cv2.imwrite(raw_path, entry.latest_raw, [cv2.IMWRITE_JPEG_QUALITY, 96])
+        cv2.imwrite(detected_path, entry.latest_full, [cv2.IMWRITE_JPEG_QUALITY, 96])
+        return {"raw_path": raw_path, "detected_path": detected_path}
 
     def get_latest_frame(self, camera_id: int) -> bytes | None:
         entry = self._entries.get(camera_id)
