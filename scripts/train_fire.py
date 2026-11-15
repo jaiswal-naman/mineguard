@@ -15,11 +15,25 @@ from app.core.device import resolve_device
 REPO = Path(__file__).resolve().parent.parent
 
 
-def write_yaml(root: Path) -> Path:
+def write_yaml(root: Path, fraction: float = 1.0, seed: int = 0) -> Path:
+    """Write the dataset file. With fraction < 1 the training photos are a RANDOM share (fixed
+    seed). Ultralytics' own `fraction` takes the first photos in name order, and D-Fire's first
+    files (the AoF camera) are nearly all without fire, so the model would never see fire."""
+    import random
+
     data = root / "dfire_yolo"
+    train = "train/images"
+    if fraction < 1.0:
+        images = sorted(str(p) for p in (data / "train" / "images").iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
+        random.Random(seed).shuffle(images)
+        chosen = images[: int(len(images) * fraction)]
+        listing = root / f"train_random_{int(fraction * 100)}pct_seed{seed}.txt"
+        listing.write_text("\n".join(chosen) + "\n")
+        train = str(listing)
+        print(f"training on {len(chosen)} random photos of {len(images)} (seed {seed})")
     yaml = root / "fire_smoke.yaml"
     yaml.write_text(
-        f"path: {data}\ntrain: train/images\nval: val/images\ntest: test/images\n"
+        f"path: {data}\ntrain: {train}\nval: val/images\ntest: test/images\n"
         "names:\n  0: smoke\n  1: fire\n"
     )
     return yaml
@@ -37,10 +51,10 @@ def main() -> None:
 
     from ultralytics import YOLO
 
-    yaml = write_yaml(Path(a.root).resolve())
+    yaml = write_yaml(Path(a.root).resolve(), a.fraction)
     model = YOLO(a.base)
     results = model.train(
-        data=str(yaml), epochs=a.epochs, fraction=a.fraction, imgsz=a.imgsz, batch=a.batch,
+        data=str(yaml), epochs=a.epochs, imgsz=a.imgsz, batch=a.batch,
         device=resolve_device(), project=str(REPO / "runs"), name="fire_smoke", exist_ok=True,
         workers=4, patience=5, plots=False,  # plots fetch a font from GitHub; not needed
     )

@@ -185,3 +185,6 @@ runs/
 data/
 yolo11n.pt
 settings.json
+build/
+dist/
+packaging/mac/MineGuard.iconset/
