@@ -45,8 +45,9 @@ const KIND = {
   'MAN-Down': ['Man down', 'bad'], 'FIRE': ['Fire', 'bad'], 'SMOKE': ['Smoke', 'warn'],
 };
 const kindBadge = (t) => { const [label, tone] = KIND[t] || [t, 'info']; return `<span class="badge ${tone}">${esc(label)}</span>`; };
-// Times are saved as this computer's local time without a zone, so show them as they are
-const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+// Alert times come from the database in UTC without a zone mark; show them in local time
+const fmtTime = (iso) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
+  .toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 const state = { settings: null, cameras: [], dashCamera: null, ws: null, alertPage: 1, inside: null, lastCounts: null };
 
@@ -116,7 +117,7 @@ async function loadDashboard() {
   } else {
     state.lastCounts = null; closeStream();
   }
-  renderChecks(); loadDashAlerts(); loadInside();
+  renderChecks(); loadDashAlerts(); loadInside(); loadDashCounts();
 }
 $('#dash-camera').addEventListener('change', (e) => { state.dashCamera = Number(e.target.value); openStream(state.dashCamera); });
 function openStream(id) {
@@ -352,7 +353,12 @@ function archSvg() {
 
 // ── Start ────────────────────────────────────────────────────────────────────
 loadHealth(); setInterval(loadHealth, 10000);
-setInterval(() => { if (!$('[data-page="dashboard"]').hidden) { loadDashAlerts(); loadInside(); } }, 5000);
+// Counters also come from /metrics, so they show even when the live socket is blocked
+async function loadDashCounts() {
+  if (state.dashCamera == null) return;
+  try { const m = await get('/metrics'); const c = (m.cameras || {})[String(state.dashCamera)]; if (c && Object.keys(c).length) { state.lastCounts = c; renderStats(); } } catch { /* ignore */ }
+}
+setInterval(() => { if (!$('[data-page="dashboard"]').hidden) { loadDashAlerts(); loadInside(); loadDashCounts(); } }, 5000);
 setInterval(() => { if (!$('[data-page="alerts"]').hidden) loadAlerts(); }, 10000);
 setInterval(() => { if (!$('[data-page="headcount"]').hidden) loadHeadcount(); }, 5000);
 show(location.hash.slice(1) || 'dashboard');
