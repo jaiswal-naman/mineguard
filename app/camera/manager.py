@@ -24,6 +24,41 @@ from app.core.violation_checker import ViolationChecker
 logger = get_logger(__name__)
 
 
+def build_counts(
+    detections: list[Detection],
+    persons: list[PersonStatus] | None,
+    extra: dict[int, set[str]],
+    total_tracks: int,
+    fire_seen: dict[str, float] | None,
+) -> dict:
+    """The numbers the dashboard shows for one frame."""
+    counts = {
+        "hardhat_count": sum(1 for d in detections if d.class_name == "Hardhat"),
+        "vest_count": sum(1 for d in detections if d.class_name == "Safety Vest"),
+        "person_count": sum(1 for d in detections if d.class_name == "Person"),
+        "total_detections": len(detections),
+        "fire_seen": sorted(fire_seen) if fire_seen else [],
+    }
+    if persons is not None:
+        counts.update({
+            "unique_person_count": total_tracks,
+            "non_compliant_count": sum(1 for p in persons if not p.has_hardhat),
+            "no_vest_count": sum(1 for p in persons if not p.has_vest),
+            "near_machine_count": sum(1 for kinds in extra.values() if "NEAR-Machine" in kinds),
+            "man_down_count": sum(1 for kinds in extra.values() if "MAN-Down" in kinds),
+            "persons": [
+                {
+                    "track_id": p.track_id,
+                    "has_hardhat": p.has_hardhat,
+                    "has_vest": p.has_vest,
+                    "has_pose": p.pose is not None,
+                }
+                for p in persons
+            ],
+        })
+    return counts
+
+
 @dataclass
 class _CameraEntry:
     camera_id: int
@@ -231,32 +266,17 @@ class CameraManager:
                 vest_count = sum(1 for d in detections if d.class_name == "Safety Vest")
                 person_count = sum(1 for d in detections if d.class_name == "Person")
 
-                entry.latest_counts = {
-                    "hardhat_count": hardhat_count,
-                    "vest_count": vest_count,
-                    "person_count": person_count,
-                    "total_detections": len(detections),
-                    "fire_seen": sorted(fire_seen) if fire_seen else [],
-                }
-                if persons is not None:
-                    entry.latest_counts.update({
-                        "unique_person_count": entry.tracker.total_tracks,
-                        "non_compliant_count": sum(1 for p in persons if not p.has_hardhat),
-                        "no_vest_count": sum(1 for p in persons if not p.has_vest),
-                        "near_machine_count": sum(
-                            1 for kinds in extra.values() if "NEAR-Machine" in kinds
-                        ),
-                        "man_down_count": sum(1 for kinds in extra.values() if "MAN-Down" in kinds),
-                        "persons": [
-                            {
-                                "track_id": p.track_id,
-                                "has_hardhat": p.has_hardhat,
-                                "has_vest": p.has_vest,
-                                "has_pose": p.pose is not None,
-                            }
-                            for p in persons
-                        ],
-                    })
+                hardhat_count = sum(1 for d in detections if d.class_name == "Hardhat")
+                vest_count = sum(1 for d in detections if d.class_name == "Safety Vest")
+                person_count = sum(1 for d in detections if d.class_name == "Person")
+
+                entry.latest_counts = build_counts(
+                    detections,
+                    persons,
+                    extra,
+                    entry.tracker.total_tracks if entry.tracker else 0,
+                    fire_seen,
+                )
 
                 # Check for violations (quick pre-check before saving frame)
                 if persons is not None:

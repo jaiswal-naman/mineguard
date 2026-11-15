@@ -181,3 +181,5 @@ no_hardhat_frame.jpg
 ppe_detection.db
 
 yolo11n-pose.pt
+runs/
+data/

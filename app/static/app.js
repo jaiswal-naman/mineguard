@@ -56,6 +56,9 @@ document.getElementById('camera-select').addEventListener('change', async () => 
   const r = await fetch(`${API}/cameras`);
   const cameras = await r.json();
   updateCameraButtons(cameras);
+  // A camera that is already running (for example after a restart) shows its video at once
+  const cam = cameras.find(c => c.id === id);
+  if (cam && cam.is_running) selectCamera(id);
 });
 
 document.getElementById('btn-start').addEventListener('click', async () => {
@@ -194,4 +197,12 @@ setInterval(loadViolations, 5000);
 (async () => {
   await loadCameras();
   await loadViolations();
+  // Open the first running camera so the video shows without any click
+  const r = await fetch(`${API}/cameras`);
+  const running = (await r.json()).find(c => c.is_running);
+  if (running) {
+    document.getElementById('camera-select').value = running.id;
+    await loadCameras();
+    selectCamera(running.id);
+  }
 })();

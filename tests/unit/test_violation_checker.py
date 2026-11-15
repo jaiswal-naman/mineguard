@@ -305,3 +305,16 @@ def test_reset_clears_scene_state(checker):
         checker.check_scene(1, {"FIRE": 0.8})
     checker.reset(1)
     assert checker._scene_states == {}
+
+
+def test_near_machine_cooldown_then_alerts_again():
+    checker = ViolationChecker(cooldown_seconds=60, persist_seconds=10)
+    worker, near = [make_worker(7)], {7: {"NEAR-Machine"}}
+    with patch("time.time", return_value=1000.0):
+        checker.check_tracks(1, worker, extra=near)
+    with patch("time.time", return_value=1002.0):
+        assert types(checker.check_tracks(1, worker, extra=near)) == ["NEAR-Machine"]
+    with patch("time.time", return_value=1030.0):
+        assert checker.check_tracks(1, worker, extra=near) == []
+    with patch("time.time", return_value=1062.0):
+        assert types(checker.check_tracks(1, worker, extra=near)) == ["NEAR-Machine"]

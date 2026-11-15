@@ -24,6 +24,45 @@
 
 ---
 
+## Mine edition (this fork)
+
+This copy adds what a mine needs on top of the helmet and vest detector. Everything is switched on or off in `.env` (see `.env.example`).
+
+| Added | What it does | Switch |
+|---|---|---|
+| Jacket rule | A worker without a vest for 10 s is an alert, like a missing helmet | `REQUIRE_VEST` |
+| Siren + Hindi voice | A 3 s siren, then a Hindi sentence ("कृपया हेलमेट पहनिए"), on this computer's speaker | `SIREN_ENABLED`, `VOICE_ENABLED` |
+| Telegram | A photo with a Hindi + English caption to a supervisors' group | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
+| Near a machine | A worker's feet within half a machine-size of a dumper or excavator for 2 s | `NEAR_MACHINE_ENABLED` |
+| Head count | People walking in and out across a line at the entry; `GET /api/v1/headcount` and "Inside now" on the dashboard | `COUNT_LINES_FILE` |
+| Man down | A worker lying on the ground for 10 s | `MAN_DOWN_ENABLED` |
+| Fire and smoke | A second model, checked every 5th frame | `FIRE_ENABLED`, `FIRE_MODEL_PATH` |
+
+### Set up Telegram (5 minutes, free)
+
+1. In Telegram, open **@BotFather**, send `/newbot`, and follow the questions. It gives you a **token** like `123456:ABC...`.
+2. Make a group for your supervisors and add your new bot to it.
+3. Send any message in the group, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser. Find `"chat":{"id":-100...` — that number is the **chat id**.
+4. Put both in `.env` (`TELEGRAM_BOT_TOKEN=`, `TELEGRAM_CHAT_ID=`) and restart. Never commit `.env`.
+
+### Set up the head count line
+
+Copy `count_lines.example.json` to `count_lines.json`. Each camera id gets a line drawn between two points (fractions of the picture, 0 to 1) and the side that means "inside the mine" (`below`, `above`, `left` or `right`). The line shows in yellow on the video. A person counts once their feet stay on the other side for 3 frames.
+
+### Fire and smoke model
+
+Put a YOLO model that has classes `fire` and `smoke` at `Model/fire_smoke.pt`. `python scripts/train_fire.py` trains one on the D-Fire dataset (CC0). Without the file the app still starts and logs `Fire model not found, fire check off`.
+
+### Sound on other computers
+
+macOS uses `afplay` and `say -v Lekha`. Linux uses `aplay` and `espeak-ng -v hi`. Windows is not supported yet (the sound is skipped with a log line).
+
+### Licence note
+
+The code from the original project is MIT. The `ultralytics` library it depends on is AGPL-3.0: if you give the software to others (not just run it yourselves), you must share your source too.
+
+---
+
 ## Why This Project?
 
 Construction sites are among the most hazardous work environments. Manual supervision of PPE compliance is unreliable and resource-intensive. This project automates safety monitoring using **YOLOv8** and exposes a production-ready **FastAPI** backend — supporting multiple camera feeds, a persistent violation log, a live web dashboard, and pluggable alert channels.

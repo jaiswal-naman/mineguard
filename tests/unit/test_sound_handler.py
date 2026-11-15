@@ -92,3 +92,22 @@ async def test_a_broken_player_never_raises_and_frees_the_lock(monkeypatch):
     assert await handler.send(event()) is True
     await handler._task
     assert handler._playing is False
+
+
+async def test_send_returns_before_a_long_sound_ends(monkeypatch):
+    release = asyncio.Event()
+
+    class SlowProcess:
+        async def wait(self):
+            await release.wait()
+
+    async def slow_exec(*command, **_):
+        return SlowProcess()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", slow_exec)
+    handler = SoundHandler(siren_file="siren.wav", platform="darwin")
+    assert await asyncio.wait_for(handler.send(event()), timeout=0.5) is True  # returns at once
+    assert handler._playing is True  # the sound is still going
+    release.set()
+    await handler._task
+    assert handler._playing is False

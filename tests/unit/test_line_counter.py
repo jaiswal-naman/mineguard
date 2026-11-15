@@ -64,3 +64,12 @@ def test_the_config_file_is_read_and_a_missing_file_gives_no_lines(tmp_path):
     lines = load_count_lines(str(file))
     assert lines[1].start == (0.05, 0.6) and lines[1].in_side == "below"
     assert load_count_lines(str(tmp_path / "nope.json")) == {}
+
+
+def test_a_bad_count_file_gives_no_lines_and_does_not_crash(tmp_path):
+    wrong_word = tmp_path / "wrong_word.json"
+    wrong_word.write_text(json.dumps({"1": {"start": [0, 0.5], "end": [1, 0.5], "in_side": "inwards"}}))
+    not_json = tmp_path / "not_json.json"
+    not_json.write_text("{ this is not json")
+    assert load_count_lines(str(wrong_word)) == {}
+    assert load_count_lines(str(not_json)) == {}
