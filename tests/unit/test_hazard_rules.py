@@ -69,3 +69,10 @@ def test_head_and_shoulders_close_to_the_camera_is_not_down():
     # A person sitting at a laptop: shoulders in view, hips below the frame, a wide box
     close_up = pose({0: (200, 80), 5: (120, 260), 6: (280, 260)})
     assert not is_person_down(box("Person", 40, 20, 440, 300), close_up)
+
+
+def test_a_wide_box_cut_by_the_picture_edge_is_not_down_without_a_pose():
+    # seated close to a 1920x1080 camera: the box runs out of the bottom of the picture
+    assert not is_person_down(box("Person", 401, 281, 1688, 1080), None, (1920, 1080))
+    # the same shape fully inside the picture (a person lying on the floor) is down
+    assert is_person_down(box("Person", 400, 600, 1300, 900), None, (1920, 1080))

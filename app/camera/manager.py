@@ -256,7 +256,9 @@ class CameraManager:
                             status.person, machines, settings.NEAR_MACHINE_MARGIN
                         ):
                             active.add("NEAR-Machine")
-                        if settings.MAN_DOWN_ENABLED and is_person_down(status.person, status.pose):
+                        if settings.MAN_DOWN_ENABLED and is_person_down(
+                            status.person, status.pose, (frame.shape[1], frame.shape[0])
+                        ):
                             active.add("MAN-Down")
                         if active:
                             extra[status.track_id] = active

@@ -189,3 +189,4 @@ build/
 dist/
 packaging/mac/MineGuard.iconset/
 yolo11n-seg.pt
+yolo11x-seg.pt
