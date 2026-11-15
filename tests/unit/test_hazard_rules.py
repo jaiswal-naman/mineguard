@@ -63,3 +63,9 @@ def test_without_a_pose_a_wide_box_is_down_and_a_tall_box_is_not():
 def test_a_pose_with_a_hidden_torso_falls_back_to_the_box():
     no_torso = pose({0: (50, 10)})
     assert is_person_down(box("Person", 0, 0, 200, 80), no_torso)
+
+
+def test_head_and_shoulders_close_to_the_camera_is_not_down():
+    # A person sitting at a laptop: shoulders in view, hips below the frame, a wide box
+    close_up = pose({0: (200, 80), 5: (120, 260), 6: (280, 260)})
+    assert not is_person_down(box("Person", 40, 20, 440, 300), close_up)

@@ -45,8 +45,9 @@ def is_person_down(person: Detection, pose: Optional[Pose]) -> bool:
     """True when the body lies closer to flat than upright.
 
     With a pose: the line from the middle of the shoulders to the middle of the hips is more
-    sideways than up and down. Without one (or when the torso is hidden): the box is wider than
-    it is tall.
+    sideways than up and down. Half a torso in view (shoulders without hips, or the other way)
+    is never "down". Without a pose, or with no torso point at all: the box is wider than it is
+    tall.
     """
     if pose is not None:
         shoulders = pose.visible((LEFT_SHOULDER, RIGHT_SHOULDER))
@@ -54,6 +55,10 @@ def is_person_down(person: Detection, pose: Optional[Pose]) -> bool:
         if len(shoulders) and len(hips):
             dx, dy = hips.mean(axis=0) - shoulders.mean(axis=0)
             return bool(abs(dx) > abs(dy))
+        if len(shoulders) or len(hips):
+            # Only part of the body is in view (a person close to the camera shows head and
+            # shoulders in a wide box). That is not enough to say someone is lying down.
+            return False
     w = person.x2 - person.x1
     h = max(1, person.y2 - person.y1)
     return w / h > DOWN_BOX_RATIO

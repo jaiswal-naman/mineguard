@@ -42,7 +42,7 @@ def main() -> None:
     results = model.train(
         data=str(yaml), epochs=a.epochs, fraction=a.fraction, imgsz=a.imgsz, batch=a.batch,
         device=resolve_device(), project=str(REPO / "runs"), name="fire_smoke", exist_ok=True,
-        workers=4, patience=5,
+        workers=4, patience=5, plots=False,  # plots fetch a font from GitHub; not needed
     )
     best = Path(results.save_dir) / "weights" / "best.pt"
     target = REPO / "Model" / "fire_smoke.pt"
