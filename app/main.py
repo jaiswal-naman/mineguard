@@ -21,6 +21,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Ensure violation frames directory exists
     os.makedirs(settings.FRAMES_DIR, exist_ok=True)
 
+    # Settings saved from the Settings page win over .env
+    from app.core.runtime_settings import load_saved
+    load_saved(settings)
+
     # Initialize database
     from app.db.session import init_db
     await init_db()
@@ -81,19 +85,26 @@ def create_app() -> FastAPI:
     from app.api.routes.violations import router as violations_router
     from app.api.routes.stream import router as stream_router
     from app.api.routes.headcount import router as headcount_router
+    from app.api.routes.settings import router as settings_router
+    from app.api.routes.telegram import router as telegram_router
+    from app.api.routes.about import router as about_router
 
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(cameras_router, prefix="/api/v1")
     app.include_router(violations_router, prefix="/api/v1")
     app.include_router(stream_router, prefix="/api/v1")
     app.include_router(headcount_router, prefix="/api/v1")
+    app.include_router(settings_router, prefix="/api/v1")
+    app.include_router(telegram_router, prefix="/api/v1")
+    app.include_router(about_router, prefix="/api/v1")
 
     # Serve violation frame images
     os.makedirs(settings.FRAMES_DIR, exist_ok=True)
     app.mount("/frames", StaticFiles(directory=settings.FRAMES_DIR), name="frames")
 
     # Serve web dashboard (must be last)
-    app.mount("/", StaticFiles(directory="app/static", html=True), name="static")
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
 
     return app
 

@@ -184,3 +184,4 @@ yolo11n-pose.pt
 runs/
 data/
 yolo11n.pt
+settings.json

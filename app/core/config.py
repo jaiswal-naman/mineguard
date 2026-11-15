@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Violation frames storage
     FRAMES_DIR: str = "violation_frames"
 
+    # Settings changed from the Settings page are kept here (read after .env)
+    SETTINGS_FILE: str = "settings.json"
+
     # Alert timing
     ALERT_COOLDOWN_SECONDS: int = 60
     VIOLATION_PERSIST_SECONDS: int = 10

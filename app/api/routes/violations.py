@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import csv
 import io
 from datetime import datetime
@@ -12,13 +14,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Violation
 from app.db.session import get_db
+from app.core.config import settings
 from app.schemas.violation import ViolationListResponse, ViolationResponse
 
 router = APIRouter(prefix="/violations", tags=["violations"])
 
 
+def frame_url_for(frame_path: Optional[str]) -> Optional[str]:
+    """The address of a saved photo. Photos are served from FRAMES_DIR at /frames, so the
+    folder itself must not appear twice in the address."""
+    if not frame_path:
+        return None
+    relative = os.path.relpath(frame_path, settings.FRAMES_DIR).replace(os.sep, "/")
+    return f"/frames/{relative}"
+
+
 def _to_response(v: Violation) -> ViolationResponse:
-    frame_url = f"/frames/{v.frame_path}" if v.frame_path else None
+    frame_url = frame_url_for(v.frame_path)
     return ViolationResponse(
         id=v.id,
         camera_id=v.camera_id,

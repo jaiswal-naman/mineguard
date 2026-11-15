@@ -66,3 +66,14 @@ async def test_export_csv(test_client, db_session):
     assert r.status_code == 200
     assert "text/csv" in r.headers["content-type"]
     assert "NO-Hardhat" in r.text
+
+
+def test_photo_address_does_not_repeat_the_frames_folder(monkeypatch):
+    from app.api.routes.violations import frame_url_for
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "FRAMES_DIR", "violation_frames")
+    assert frame_url_for("violation_frames/camera_2/v1.jpg") == "/frames/camera_2/v1.jpg"
+    monkeypatch.setattr(settings, "FRAMES_DIR", "/data/MineGuard AI/violation_frames")
+    assert frame_url_for("/data/MineGuard AI/violation_frames/camera_2/v1.jpg") == "/frames/camera_2/v1.jpg"
+    assert frame_url_for(None) is None

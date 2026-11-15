@@ -1,128 +1,181 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Construction PPE Detection</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
-  <link rel="stylesheet" href="style.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MineGuard AI</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css?v=2">
 </head>
-<body class="bg-dark text-light">
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#dashboard">
+      <img src="logo.svg" alt="" width="40" height="40">
+      <span><b>MineGuard AI</b><small>Smart Safety Monitoring for Mines</small></span>
+    </a>
+    <button class="menu-toggle" id="menu-toggle" aria-label="Menu">☰</button>
+    <nav id="nav"></nav>
+    <div class="credits">
+      <div>Mini project by Naman Jaiswal</div>
+      <div>Guided by Prof. Dr. Falguni Sarkar</div>
+    </div>
+  </aside>
 
-  <!-- Navbar -->
-  <nav class="navbar navbar-dark bg-black px-4 py-2 d-flex justify-content-between align-items-center">
-    <span class="navbar-brand mb-0 h5 fw-bold">&#9746; PPE Detection</span>
-    <span id="health-badge" class="badge bg-secondary">Connecting…</span>
-  </nav>
+  <main id="main">
+    <!-- Dashboard -->
+    <section data-page="dashboard">
+      <header class="page-head">
+        <div><h1>Dashboard</h1><p class="sub">Live view of the gate, the counts right now, and the newest alerts.</p></div>
+        <div class="head-actions"><span id="health" class="chip">Connecting…</span></div>
+      </header>
+      <div class="grid dash">
+        <div class="card video-card">
+          <div class="card-head">
+            <h2>Live camera</h2>
+            <select id="dash-camera" aria-label="Camera"></select>
+          </div>
+          <div class="video-wrap">
+            <img id="dash-stream" alt="Live camera with detection boxes" hidden>
+            <div id="dash-empty" class="empty">No camera is running. Open <a href="#cameras">Cameras</a> and start one.</div>
+          </div>
+          <div class="stripe"></div>
+        </div>
+        <div class="stats" id="dash-stats"></div>
+        <div class="card alerts-card">
+          <div class="card-head"><h2>Newest alerts</h2><a href="#alerts" class="link">See all</a></div>
+          <ul class="alert-list" id="dash-alerts"></ul>
+        </div>
+        <div class="card checks-card">
+          <div class="card-head"><h2>Safety checks</h2><a href="#settings" class="link">Change</a></div>
+          <div class="checks" id="dash-checks"></div>
+        </div>
+      </div>
+    </section>
 
-  <div class="container-fluid mt-3 px-4">
-    <div class="row g-3">
+    <!-- Alerts -->
+    <section data-page="alerts" hidden>
+      <header class="page-head">
+        <div><h1>Alerts</h1><p class="sub">Every alert is saved with its photo, camera, worker number and time.</p></div>
+        <div class="head-actions">
+          <select id="alert-filter" aria-label="Kind of alert"></select>
+          <a class="btn" id="alert-export" href="/api/v1/violations/export">Export CSV</a>
+        </div>
+      </header>
+      <div class="card"><div class="table-wrap"><table class="table">
+        <thead><tr><th>Photo</th><th>Time</th><th>Camera</th><th>Worker</th><th>Alert</th><th>Confidence</th></tr></thead>
+        <tbody id="alert-rows"></tbody></table></div>
+        <div class="pager"><span id="alert-total"></span><span><button class="btn ghost" id="alert-prev">Newer</button><button class="btn ghost" id="alert-next">Older</button></span></div>
+      </div>
+    </section>
 
-      <!-- Left: Live feed + controls -->
-      <div class="col-lg-7">
-        <div class="card bg-black border-secondary">
-          <div class="card-header d-flex align-items-center justify-content-between">
-            <span class="fw-semibold">Live Feed</span>
-            <div class="d-flex gap-2 align-items-center">
-              <select id="camera-select" class="form-select form-select-sm bg-dark text-light border-secondary" style="width:auto">
-                <option value="">— Select camera —</option>
+    <!-- Head count -->
+    <section data-page="headcount" hidden>
+      <header class="page-head"><div><h1>Head count</h1><p class="sub">People who crossed the yellow line at the entry today.</p></div></header>
+      <div class="grid three">
+        <div class="card big-number"><span class="label">Inside now</span><span class="num" id="hc-inside">—</span></div>
+        <div class="card big-number"><span class="label">Walked in today</span><span class="num" id="hc-in">—</span></div>
+        <div class="card big-number"><span class="label">Walked out today</span><span class="num" id="hc-out">—</span></div>
+      </div>
+      <div class="card prose" id="hc-help"></div>
+    </section>
+
+    <!-- Cameras -->
+    <section data-page="cameras" hidden>
+      <header class="page-head"><div><h1>Cameras</h1><p class="sub">Add the laptop camera, a CCTV camera on the network, or a video file.</p></div></header>
+      <div class="grid two">
+        <div class="card"><div class="card-head"><h2>Your cameras</h2></div><ul class="cam-list" id="cam-list"></ul></div>
+        <div class="card">
+          <div class="card-head"><h2>Add a camera</h2></div>
+          <form id="cam-form" class="form">
+            <label>Name<input id="cam-name" required maxlength="100" placeholder="Gate 2"></label>
+            <label>Kind
+              <select id="cam-type">
+                <option value="webcam">Laptop or USB camera</option>
+                <option value="rtsp">CCTV camera on the network (RTSP)</option>
+                <option value="file">Video file</option>
               </select>
-              <button id="btn-start" class="btn btn-sm btn-success" disabled>Start</button>
-              <button id="btn-stop"  class="btn btn-sm btn-danger"   disabled>Stop</button>
+            </label>
+            <label><span id="cam-uri-label">Camera number</span><input id="cam-uri" required maxlength="500" value="0"></label>
+            <p class="hint" id="cam-hint">0 is the laptop's own camera. A USB camera is usually 1.</p>
+            <button class="btn primary" type="submit">Add camera</button>
+            <p class="form-msg" id="cam-msg"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section data-page="settings" hidden>
+      <header class="page-head"><div><h1>Settings</h1><p class="sub">Changes work at once. No restart needed.</p></div></header>
+      <div class="grid two">
+        <div class="card checks-card">
+          <div class="card-head"><h2>Safety checks</h2></div>
+          <div class="toggles" id="set-toggles"></div>
+          <div class="form">
+            <label>Seconds before an alarm (helmet and jacket)<input type="number" id="set-persist" min="3" max="120"></label>
+            <label>Quiet seconds after an alarm, per worker<input type="number" id="set-cooldown" min="10" max="3600"></label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Telegram</h2><a class="link" href="#telegram">How to set up</a></div>
+          <div class="form">
+            <label>Bot token<input type="password" id="set-token" autocomplete="off" placeholder="Paste the token from @BotFather"></label>
+            <p class="hint" id="set-token-hint"></p>
+            <label>Group id<input id="set-chat" placeholder="-100…"></label>
+            <div class="row">
+              <button class="btn" type="button" id="tg-find">Find my group</button>
+              <button class="btn" type="button" id="tg-test">Send test message</button>
             </div>
-          </div>
-          <div class="card-body p-0 position-relative" style="background:#111;min-height:360px">
-            <img id="stream-img" src="" alt="stream" class="w-100 d-none" style="max-height:480px;object-fit:contain" />
-            <div id="stream-placeholder" class="d-flex align-items-center justify-content-center" style="height:360px;color:#555">
-              <span>Select and start a camera to view the live feed</span>
-            </div>
-          </div>
-          <div class="card-footer d-flex gap-4">
-            <span>Hardhats: <strong id="cnt-hardhat">—</strong></span>
-            <span>Safety Vests: <strong id="cnt-vest">—</strong></span>
-            <span>People: <strong id="cnt-person">—</strong></span>
-            <span>Workers Tracked: <strong id="cnt-tracked">—</strong></span>
-            <span>Without Hardhat: <strong id="cnt-noncompliant" class="text-danger">—</strong></span>
-            <span>Without Vest: <strong id="cnt-novest" class="text-danger">—</strong></span>
-            <span>Near Machine: <strong id="cnt-nearmachine" class="text-danger">—</strong></span>
-            <span>Inside now: <strong id="cnt-inside" class="text-info">—</strong> <small id="cnt-inout" class="text-muted"></small></span>
-          </div>
-        </div>
-
-        <!-- Add camera form -->
-        <div class="card bg-black border-secondary mt-3">
-          <div class="card-header fw-semibold">Add Camera</div>
-          <div class="card-body">
-            <form id="add-camera-form" class="row g-2">
-              <div class="col-md-4">
-                <input type="text" id="cam-name" class="form-control form-control-sm bg-dark text-light border-secondary" placeholder="Name" required />
-              </div>
-              <div class="col-md-3">
-                <select id="cam-type" class="form-select form-select-sm bg-dark text-light border-secondary">
-                  <option value="webcam">Webcam</option>
-                  <option value="rtsp">RTSP</option>
-                  <option value="file">Video File</option>
-                </select>
-              </div>
-              <div class="col-md-3">
-                <input type="text" id="cam-uri" class="form-control form-control-sm bg-dark text-light border-secondary" placeholder="URI / index / path" required />
-              </div>
-              <div class="col-md-2">
-                <button type="submit" class="btn btn-sm btn-primary w-100">Add</button>
-              </div>
-            </form>
+            <ul class="chat-list" id="tg-chats"></ul>
+            <p class="form-msg" id="tg-msg"></p>
           </div>
         </div>
       </div>
+      <div class="save-bar"><button class="btn primary" id="set-save">Save settings</button><span class="form-msg" id="set-msg"></span></div>
+    </section>
 
-      <!-- Right: Violations log -->
-      <div class="col-lg-5">
-        <div class="card bg-black border-secondary h-100">
-          <div class="card-header d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">Recent Violations</span>
-            <a id="btn-export" href="/api/v1/violations/export" class="btn btn-sm btn-outline-light">Export CSV</a>
-          </div>
-          <div class="card-body p-0" style="overflow-y:auto;max-height:560px">
-            <table class="table table-sm table-dark table-hover mb-0">
-              <thead class="sticky-top bg-black">
-                <tr>
-                  <th>Time</th>
-                  <th>Camera</th>
-                  <th>Worker</th>
-                  <th>Type</th>
-                  <th>Conf</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="violations-tbody">
-                <tr id="no-violations-row">
-                  <td colspan="6" class="text-center text-muted py-4">No violations recorded</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+    <!-- Telegram guide -->
+    <section data-page="telegram" hidden>
+      <header class="page-head"><div><h1>Telegram setup</h1><p class="sub">Five minutes, free. After this, every alert reaches the supervisors' phones with a photo.</p></div></header>
+      <ol class="steps" id="tg-steps"></ol>
+      <div class="card prose" id="tg-tips"></div>
+    </section>
 
-    </div>
+    <!-- Features -->
+    <section data-page="features" hidden>
+      <header class="page-head"><div><h1>Features</h1><p class="sub">What each part does, when it fires, and what it says. Numbers come from your Settings.</p></div></header>
+      <div class="feature-grid" id="features"></div>
+    </section>
+
+    <!-- Use cases -->
+    <section data-page="usecases" hidden>
+      <header class="page-head"><div><h1>Use cases</h1><p class="sub">Where MineGuard AI helps in a working mine.</p></div></header>
+      <div class="usecase-grid" id="usecases"></div>
+    </section>
+
+    <!-- Setup guide -->
+    <section data-page="setup" hidden>
+      <header class="page-head"><div><h1>Setup guide</h1><p class="sub">From installing the app to a camera at the gate.</p></div></header>
+      <div id="setup"></div>
+    </section>
+
+    <!-- About -->
+    <section data-page="about" hidden>
+      <div id="about"></div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-box">
+    <button class="modal-close" id="modal-close" aria-label="Close">×</button>
+    <img id="modal-img" alt="Alert photo">
+    <p id="modal-cap"></p>
   </div>
+</div>
 
-  <!-- Frame modal -->
-  <div class="modal fade" id="frameModal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-      <div class="modal-content bg-dark border-secondary">
-        <div class="modal-header border-secondary">
-          <h6 class="modal-title">Violation Frame</h6>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body text-center">
-          <img id="modal-frame-img" src="" alt="frame" class="img-fluid rounded" />
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="app.js"></script>
+<script src="content.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

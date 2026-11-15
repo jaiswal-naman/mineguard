@@ -199,6 +199,15 @@ class CameraManager:
         fire = self.fire_detector.detect(frame) if look_for_fire and self.fire_detector else None
         return detections, poses, fire
 
+    def apply_settings(self) -> None:
+        """Use settings changed on the Settings page at once, without a restart."""
+        from app.alerts.dispatcher import AlertDispatcher, build_handlers
+
+        self._checker.require_vest = settings.REQUIRE_VEST
+        self._checker.cooldown_seconds = settings.ALERT_COOLDOWN_SECONDS
+        self._checker.persist_seconds = settings.VIOLATION_PERSIST_SECONDS
+        self._dispatcher = AlertDispatcher(build_handlers(settings))
+
     def _spawn(self, coro) -> None:
         """Run ``coro`` in the background so the video never waits for a siren or a Telegram call."""
         task = asyncio.create_task(coro)
@@ -218,7 +227,8 @@ class CameraManager:
 
                 entry.frame_no += 1
                 look_for_fire = (
-                    self.fire_detector is not None
+                    settings.FIRE_ENABLED
+                    and self.fire_detector is not None
                     and entry.frame_no % max(1, settings.FIRE_EVERY_N_FRAMES) == 0
                 )
                 # Run YOLO in thread pool so we don't block the event loop
