@@ -112,6 +112,8 @@ function openWebSocket(cameraId) {
       document.getElementById('cnt-person').textContent = d.person_count ?? '—';
       document.getElementById('cnt-tracked').textContent = d.unique_person_count ?? '—';
       document.getElementById('cnt-noncompliant').textContent = d.non_compliant_count ?? '—';
+      document.getElementById('cnt-novest').textContent = d.no_vest_count ?? '—';
+      document.getElementById('cnt-nearmachine').textContent = d.near_machine_count ?? '—';
     } catch {}
   };
   ws.onerror = () => {};
@@ -138,6 +140,19 @@ document.getElementById('add-camera-form').addEventListener('submit', async (e) 
     alert('Failed to add camera');
   }
 });
+
+// ── Head count at the entry ──────────────────────────────────────────────────
+async function loadHeadcount() {
+  try {
+    const r = await fetch(`${API}/headcount`);
+    if (!r.ok) return;
+    const h = await r.json();
+    document.getElementById('cnt-inside').textContent = h.inside;
+    document.getElementById('cnt-inout').textContent = `(In ${h.in} · Out ${h.out})`;
+  } catch {}
+}
+setInterval(loadHeadcount, 5000);
+loadHeadcount();
 
 // ── Violations table ─────────────────────────────────────────────────────────
 async function loadViolations() {

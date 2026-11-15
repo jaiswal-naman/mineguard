@@ -51,3 +51,15 @@ class AlertLog(Base):
     error_msg: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
 
     violation: Mapped["Violation"] = relationship("Violation", back_populates="alert_logs")
+
+
+class Crossing(Base):
+    """One person walking in or out across a camera's count line (local time)."""
+
+    __tablename__ = "crossings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    camera_id: Mapped[int] = mapped_column(Integer, ForeignKey("cameras.id"), nullable=False)
+    track_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    direction: Mapped[str] = mapped_column(String(3), nullable=False)  # in | out
+    timestamp: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)

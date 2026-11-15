@@ -53,7 +53,7 @@ def draw_skeleton(frame: np.ndarray, pose: Pose) -> None:
             cv2.circle(frame, (int(x), int(y)), 3, (0, 255, 255), -1, cv2.LINE_AA)
 
 
-def draw_person(frame: np.ndarray, status: PersonStatus) -> None:
+def draw_person(frame: np.ndarray, status: PersonStatus, flags: list[str] | None = None) -> None:
     p = status.person
     if not status.has_hardhat:
         color = NO_HARDHAT_COLOR
@@ -61,6 +61,9 @@ def draw_person(frame: np.ndarray, status: PersonStatus) -> None:
         color = NO_VEST_COLOR
     else:
         color = COMPLIANT_COLOR
+
+    if flags:
+        color = NO_HARDHAT_COLOR
 
     if status.pose is not None:
         draw_skeleton(frame, status.pose)
@@ -71,6 +74,8 @@ def draw_person(frame: np.ndarray, status: PersonStatus) -> None:
         label += " | No Hardhat"
     if not status.has_vest:
         label += " | No Vest"
+    for flag in flags or []:
+        label += " | Near Machine" if flag == "NEAR-Machine" else " | DOWN" if flag == "MAN-Down" else ""
     draw_text_with_background(
         frame,
         label,
@@ -91,6 +96,9 @@ def annotate_frame(
     person_count: int,
     show_email_sent: bool = False,
     persons: list[PersonStatus] | None = None,
+    count_line: tuple[tuple[float, float], tuple[float, float]] | None = None,
+    flags: dict[int, list[str]] | None = None,
+    fire_seen: list[str] | None = None,
 ) -> np.ndarray:
     annotated = frame.copy()
 
@@ -112,7 +120,24 @@ def annotate_frame(
         )
 
     for status in persons or []:
-        draw_person(annotated, status)
+        draw_person(annotated, status, (flags or {}).get(status.track_id))
+
+    if count_line is not None:
+        h, w = annotated.shape[:2]
+        (sx, sy), (ex, ey) = count_line
+        cv2.line(annotated, (int(sx * w), int(sy * h)), (int(ex * w), int(ey * h)), (0, 255, 255), 2)
+
+    if fire_seen:
+        draw_text_with_background(
+            annotated,
+            " + ".join(fire_seen),
+            (10, annotated.shape[0] - 20),
+            font_scale=0.7,
+            color=(255, 255, 255),
+            bg_color=(0, 0, 255),
+            alpha=0.9,
+            padding=6,
+        )
 
     # Sideboard counts
     for i, text in enumerate([

@@ -46,12 +46,19 @@ class PoseEstimator:
     def __init__(self, model_path: str, confidence: float = 0.5) -> None:
         from ultralytics import YOLO
 
+        from app.core.config import settings
+        from app.core.device import resolve_device
+
         self.model = YOLO(model_path)
         self.confidence = confidence
-        logger.info("PoseEstimator loaded: %s (conf=%.2f)", model_path, confidence)
+        self.imgsz = settings.IMGSZ
+        self.device = resolve_device()
+        logger.info("PoseEstimator loaded: %s (conf=%.2f, device=%s)", model_path, confidence, self.device)
 
     def estimate(self, frame: np.ndarray) -> list[Pose]:
-        results = self.model(frame, conf=self.confidence, verbose=False)
+        results = self.model(
+            frame, conf=self.confidence, imgsz=self.imgsz, device=self.device, verbose=False
+        )
         poses: list[Pose] = []
 
         for result in results:

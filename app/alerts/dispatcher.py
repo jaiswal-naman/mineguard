@@ -9,6 +9,32 @@ from app.core.violation_checker import ViolationEvent
 logger = get_logger(__name__)
 
 
+def build_handlers(s) -> list[AlertHandler]:
+    """The handlers a violation goes to, from the settings ``s``."""
+    from app.alerts.db_handler import DatabaseHandler
+
+    handlers: list[AlertHandler] = [DatabaseHandler()]
+    if s.SIREN_ENABLED or s.VOICE_ENABLED:
+        from app.alerts.sound_handler import SoundHandler
+
+        handlers.append(SoundHandler())
+    if s.TELEGRAM_BOT_TOKEN and s.TELEGRAM_CHAT_ID:
+        from app.alerts.telegram_handler import TelegramHandler
+
+        handlers.append(TelegramHandler())
+    else:
+        logger.info("Telegram not configured, skipping alert")
+    if s.SENDER_EMAIL:
+        from app.alerts.email_handler import EmailHandler
+
+        handlers.append(EmailHandler())
+    if s.WEBHOOK_URL:
+        from app.alerts.webhook_handler import WebhookHandler
+
+        handlers.append(WebhookHandler(s.WEBHOOK_URL))
+    return handlers
+
+
 class AlertDispatcher:
     def __init__(self, handlers: list[AlertHandler]) -> None:
         self.handlers = handlers

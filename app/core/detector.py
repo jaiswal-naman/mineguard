@@ -41,16 +41,23 @@ class PPEDetector:
     def __init__(self, model_path: str, confidence: float = 0.5) -> None:
         from ultralytics import YOLO
 
+        from app.core.config import settings
+        from app.core.device import resolve_device
+
         self.model = YOLO(model_path)
         self.confidence = confidence
-        logger.info("PPEDetector loaded: %s (conf=%.2f)", model_path, confidence)
+        self.imgsz = settings.IMGSZ
+        self.device = resolve_device()
+        logger.info("PPEDetector loaded: %s (conf=%.2f, device=%s)", model_path, confidence, self.device)
 
     @property
     def class_names(self) -> dict[int, str]:
         return self.model.names
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
-        results = self.model(frame, conf=self.confidence, verbose=False)
+        results = self.model(
+            frame, conf=self.confidence, imgsz=self.imgsz, device=self.device, verbose=False
+        )
         detections: list[Detection] = []
 
         for result in results:

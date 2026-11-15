@@ -43,9 +43,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.warning("Pose model %s unavailable, continuing without pose: %s",
                            settings.POSE_MODEL_PATH, exc)
 
+    # Optional fire and smoke model; the app still starts without it
+    app.state.fire_detector = None
+    if settings.FIRE_ENABLED:
+        if os.path.exists(settings.FIRE_MODEL_PATH):
+            from app.core.fire_detector import FireDetector
+            app.state.fire_detector = FireDetector(settings.FIRE_MODEL_PATH, settings.FIRE_CONFIDENCE, settings.IMGSZ)
+        else:
+            logger.warning("Fire model not found, fire check off")
+
     # Start camera manager
     from app.camera.manager import CameraManager
-    app.state.camera_manager = CameraManager(app.state.detector, app.state.pose_estimator)
+    app.state.camera_manager = CameraManager(
+        app.state.detector, app.state.pose_estimator, app.state.fire_detector
+    )
     await app.state.camera_manager.start()
     logger.info("Camera manager started")
 
@@ -69,11 +80,13 @@ def create_app() -> FastAPI:
     from app.api.routes.cameras import router as cameras_router
     from app.api.routes.violations import router as violations_router
     from app.api.routes.stream import router as stream_router
+    from app.api.routes.headcount import router as headcount_router
 
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(cameras_router, prefix="/api/v1")
     app.include_router(violations_router, prefix="/api/v1")
     app.include_router(stream_router, prefix="/api/v1")
+    app.include_router(headcount_router, prefix="/api/v1")
 
     # Serve violation frame images
     os.makedirs(settings.FRAMES_DIR, exist_ok=True)

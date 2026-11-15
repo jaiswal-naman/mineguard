@@ -51,5 +51,43 @@ class Settings(BaseSettings):
     SLACK_WEBHOOK_URL: str = ""
     WEBHOOK_URL: str = ""
 
+    # Where the models run: auto picks the Mac GPU (mps) or an NVIDIA GPU when there is one
+    DEVICE: str = "auto"
+    IMGSZ: int = 640
+
+    # Mine edition: jacket rule
+    REQUIRE_VEST: bool = True
+
+    # Mine edition: sound on this computer (siren, then a Hindi sentence)
+    SIREN_ENABLED: bool = True
+    SIREN_SECONDS: int = 3
+    SIREN_FILE: str = "app/assets/siren.wav"
+    VOICE_ENABLED: bool = True
+    VOICE_NAME: str = "Lekha"
+
+    # Mine edition: Telegram (alerts are sent only when both are set)
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+
+    # Mine edition: person too close to a machine
+    NEAR_MACHINE_ENABLED: bool = True
+    NEAR_MACHINE_MARGIN: float = 0.5
+    NEAR_MACHINE_PERSIST_SECONDS: float = 2.0
+
+    # Mine edition: head count at the entry (a line per camera in this JSON file)
+    COUNT_LINES_FILE: str = "count_lines.json"
+    COUNT_CONFIRM_FRAMES: int = 3
+
+    # Mine edition: person lying down
+    MAN_DOWN_ENABLED: bool = True
+    MAN_DOWN_PERSIST_SECONDS: float = 10.0
+
+    # Mine edition: fire and smoke
+    FIRE_ENABLED: bool = True
+    FIRE_MODEL_PATH: str = "Model/fire_smoke.pt"
+    FIRE_CONFIDENCE: float = 0.4
+    FIRE_EVERY_N_FRAMES: int = 5
+    FIRE_PERSIST_SECONDS: float = 3.0
+
 
 settings = Settings()

@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+from typing import Optional
+
+from app.core.detector import Detection
+from app.core.pose import LEFT_HIP, LEFT_SHOULDER, RIGHT_HIP, RIGHT_SHOULDER, Pose
+
+MACHINE_CLASSES = {"machinery", "vehicle"}  # the names ppe.pt uses, compared in lower case
+DRIVER_INSIDE_FRACTION = 0.9  # a person this far inside a machine's box is the driver in the cab
+DOWN_BOX_RATIO = 1.2  # without a pose, wider than this times the height means lying down
+
+
+def is_machine(det: Detection) -> bool:
+    return det.class_name.lower() in MACHINE_CLASSES
+
+
+def _fraction_inside(person: Detection, machine: Detection) -> float:
+    ix = max(0, min(person.x2, machine.x2) - max(person.x1, machine.x1))
+    iy = max(0, min(person.y2, machine.y2) - max(person.y1, machine.y1))
+    area = max(1, (person.x2 - person.x1) * (person.y2 - person.y1))
+    return ix * iy / area
+
+
+def near_machine(person: Detection, machines: list[Detection], margin: float = 0.5) -> bool:
+    """True when the person's feet are within ``margin`` machine-sizes of a machine.
+
+    A person almost entirely inside a machine's box is its driver and is not counted.
+    """
+    foot_x = (person.x1 + person.x2) / 2
+    foot_y = person.y2
+    for machine in machines:
+        if _fraction_inside(person, machine) >= DRIVER_INSIDE_FRACTION:
+            continue
+        w = machine.x2 - machine.x1
+        h = machine.y2 - machine.y1
+        if (
+            machine.x1 - margin * w <= foot_x <= machine.x2 + margin * w
+            and machine.y1 - margin * h <= foot_y <= machine.y2 + margin * h
+        ):
+            return True
+    return False
+
+
+def is_person_down(person: Detection, pose: Optional[Pose]) -> bool:
+    """True when the body lies closer to flat than upright.
+
+    With a pose: the line from the middle of the shoulders to the middle of the hips is more
+    sideways than up and down. Without one (or when the torso is hidden): the box is wider than
+    it is tall.
+    """
+    if pose is not None:
+        shoulders = pose.visible((LEFT_SHOULDER, RIGHT_SHOULDER))
+        hips = pose.visible((LEFT_HIP, RIGHT_HIP))
+        if len(shoulders) and len(hips):
+            dx, dy = hips.mean(axis=0) - shoulders.mean(axis=0)
+            return bool(abs(dx) > abs(dy))
+    w = person.x2 - person.x1
+    h = max(1, person.y2 - person.y1)
+    return w / h > DOWN_BOX_RATIO

@@ -191,3 +191,117 @@ def test_reset_clears_track_state(checker):
         checker.check_tracks(2, [make_status(1, False)])
     checker.reset(1)
     assert list(checker._track_states) == [(2, 1)]
+
+
+# ── Mine edition: jacket, machine, lying down, fire ─────────────────────────────────────────────
+
+def make_worker(track_id: int, has_hardhat: bool = True, has_vest: bool = True) -> PersonStatus:
+    person = make_detection("Person")
+    person.track_id = track_id
+    return PersonStatus(person=person, pose=None, has_hardhat=has_hardhat, has_vest=has_vest)
+
+
+def types(events):
+    return sorted(e.violation_type for e in events)
+
+
+def test_vest_missing_alerts_after_persist_threshold(checker):
+    with patch("time.time", return_value=1000.0):
+        assert checker.check_tracks(1, [make_worker(7, has_vest=False)]) == []
+    with patch("time.time", return_value=1006.0):
+        events = checker.check_tracks(1, [make_worker(7, has_vest=False)])
+    assert types(events) == ["NO-Safety Vest"]
+    assert events[0].track_id == 7 and events[0].camera_id == 1
+
+
+def test_helmet_and_vest_on_gives_no_events(checker):
+    for t in (1000.0, 1010.0, 1030.0):
+        with patch("time.time", return_value=t):
+            assert checker.check_tracks(1, [make_worker(7)]) == []
+
+
+def test_both_missing_gives_one_event_of_each_type(checker):
+    with patch("time.time", return_value=1000.0):
+        checker.check_tracks(1, [make_worker(7, False, False)])
+    with patch("time.time", return_value=1006.0):
+        events = checker.check_tracks(1, [make_worker(7, False, False)])
+    assert types(events) == ["NO-Hardhat", "NO-Safety Vest"]
+
+
+def test_vest_cooldown_then_alerts_again():
+    checker = ViolationChecker(cooldown_seconds=60, persist_seconds=10)
+    worker = [make_worker(7, has_vest=False)]
+    with patch("time.time", return_value=1000.0):
+        checker.check_tracks(1, worker)
+    with patch("time.time", return_value=1010.0):
+        assert types(checker.check_tracks(1, worker)) == ["NO-Safety Vest"]
+    with patch("time.time", return_value=1040.0):
+        assert checker.check_tracks(1, worker) == []
+    with patch("time.time", return_value=1070.0):
+        assert types(checker.check_tracks(1, worker)) == ["NO-Safety Vest"]
+
+
+def test_require_vest_off_ignores_the_jacket_but_still_checks_the_helmet():
+    checker = ViolationChecker(cooldown_seconds=10, persist_seconds=5, require_vest=False)
+    with patch("time.time", return_value=1000.0):
+        checker.check_tracks(1, [make_worker(7, False, False)])
+    with patch("time.time", return_value=1006.0):
+        events = checker.check_tracks(1, [make_worker(7, False, False)])
+    assert types(events) == ["NO-Hardhat"]
+
+
+def test_near_machine_alerts_after_two_seconds(checker):
+    worker = [make_worker(7)]
+    with patch("time.time", return_value=1000.0):
+        assert checker.check_tracks(1, worker, extra={7: {"NEAR-Machine"}}) == []
+    with patch("time.time", return_value=1002.0):
+        events = checker.check_tracks(1, worker, extra={7: {"NEAR-Machine"}})
+    assert types(events) == ["NEAR-Machine"] and events[0].track_id == 7
+
+
+def test_stepping_away_from_the_machine_resets_the_timer(checker):
+    worker = [make_worker(7)]
+    with patch("time.time", return_value=1000.0):
+        checker.check_tracks(1, worker, extra={7: {"NEAR-Machine"}})
+    with patch("time.time", return_value=1001.0):
+        checker.check_tracks(1, worker, extra={})
+    with patch("time.time", return_value=1002.5):
+        assert checker.check_tracks(1, worker, extra={7: {"NEAR-Machine"}}) == []
+
+
+def test_man_down_needs_ten_seconds(checker):
+    worker = [make_worker(7)]
+    with patch("time.time", return_value=1000.0):
+        checker.check_tracks(1, worker, extra={7: {"MAN-Down"}})
+    with patch("time.time", return_value=1009.0):
+        assert checker.check_tracks(1, worker, extra={7: {"MAN-Down"}}) == []
+    with patch("time.time", return_value=1010.0):
+        assert types(checker.check_tracks(1, worker, extra={7: {"MAN-Down"}})) == ["MAN-Down"]
+
+
+def test_fire_alerts_after_three_seconds_then_waits_for_cooldown(checker):
+    with patch("time.time", return_value=1000.0):
+        assert checker.check_scene(1, {"FIRE": 0.8}) == []
+    with patch("time.time", return_value=1003.0):
+        events = checker.check_scene(1, {"FIRE": 0.9})
+        assert types(events) == ["FIRE"] and events[0].track_id is None
+    with patch("time.time", return_value=1006.0):
+        assert checker.check_scene(1, {"FIRE": 0.9}) == []
+
+
+def test_fire_gone_resets_the_timer_and_smoke_is_separate(checker):
+    with patch("time.time", return_value=1000.0):
+        checker.check_scene(1, {"FIRE": 0.8})
+    with patch("time.time", return_value=1002.0):
+        checker.check_scene(1, {})
+    with patch("time.time", return_value=1004.0):
+        assert checker.check_scene(1, {"FIRE": 0.8, "SMOKE": 0.7}) == []
+    with patch("time.time", return_value=1007.0):
+        assert types(checker.check_scene(1, {"FIRE": 0.8, "SMOKE": 0.7})) == ["FIRE", "SMOKE"]
+
+
+def test_reset_clears_scene_state(checker):
+    with patch("time.time", return_value=1000.0):
+        checker.check_scene(1, {"FIRE": 0.8})
+    checker.reset(1)
+    assert checker._scene_states == {}

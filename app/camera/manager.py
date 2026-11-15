@@ -11,7 +11,10 @@ import numpy as np
 from app.camera.source import CameraSource
 from app.core.config import settings
 from app.core.detector import Detection, PPEDetector
+from app.core.fire_detector import FireDetector
 from app.core.frame_annotator import annotate_frame
+from app.core.hazard_rules import is_machine, is_person_down, near_machine
+from app.core.line_counter import LineCounter, load_count_lines
 from app.core.logging import get_logger
 from app.core.pose import Pose, PoseEstimator
 from app.core.ppe_assigner import PersonStatus, PPEStatusSmoother, analyze_persons
@@ -31,18 +34,39 @@ class _CameraEntry:
     alert_sent_until: float = 0.0  # show overlay until this timestamp
     tracker: IoUTracker | None = None
     smoother: PPEStatusSmoother | None = None
+    counter: LineCounter | None = None
+    frame_no: int = 0
 
 
 class CameraManager:
-    def __init__(self, detector: PPEDetector, pose_estimator: PoseEstimator | None = None) -> None:
+    def __init__(
+        self,
+        detector: PPEDetector,
+        pose_estimator: PoseEstimator | None = None,
+        fire_detector: FireDetector | None = None,
+    ) -> None:
+        from app.alerts.dispatcher import AlertDispatcher, build_handlers
+
         self.detector = detector
         self.pose_estimator = pose_estimator
+        self.fire_detector = fire_detector
         self._entries: dict[int, _CameraEntry] = {}
         self._checker = ViolationChecker(
             cooldown_seconds=settings.ALERT_COOLDOWN_SECONDS,
             persist_seconds=settings.VIOLATION_PERSIST_SECONDS,
+            require_vest=settings.REQUIRE_VEST,
+            persist_by_type={
+                "NEAR-Machine": settings.NEAR_MACHINE_PERSIST_SECONDS,
+                "MAN-Down": settings.MAN_DOWN_PERSIST_SECONDS,
+                "FIRE": settings.FIRE_PERSIST_SECONDS,
+                "SMOKE": settings.FIRE_PERSIST_SECONDS,
+            },
         )
         self._ws_subscribers: dict[int, list[asyncio.Queue]] = {}
+        # One dispatcher for all cameras, so two cameras never play two sirens over each other
+        self._dispatcher = AlertDispatcher(build_handlers(settings))
+        self._background: set[asyncio.Task] = set()
+        self._count_lines = load_count_lines(settings.COUNT_LINES_FILE)
 
     async def start(self) -> None:
         # Restore active cameras from DB on startup
@@ -103,6 +127,9 @@ class CameraManager:
                 min_hits=settings.TRACK_MIN_HITS,
             )
             entry.smoother = PPEStatusSmoother(window=settings.PPE_SMOOTHING_WINDOW)
+            line = self._count_lines.get(camera_id)
+            if line is not None:
+                entry.counter = LineCounter(line, confirm_frames=settings.COUNT_CONFIRM_FRAMES)
         self._entries[camera_id] = entry
         entry.task = asyncio.create_task(
             self._process_loop(entry), name=f"camera-{camera_id}"
@@ -129,24 +156,21 @@ class CameraManager:
         logger.info("Camera %d stopped", camera_id)
         return True
 
-    def _infer(self, frame: np.ndarray) -> tuple[list[Detection], list[Pose]]:
+    def _infer(
+        self, frame: np.ndarray, look_for_fire: bool = False
+    ) -> tuple[list[Detection], list[Pose], dict[str, float] | None]:
         detections = self.detector.detect(frame)
         poses = self.pose_estimator.estimate(frame) if self.pose_estimator else []
-        return detections, poses
+        fire = self.fire_detector.detect(frame) if look_for_fire and self.fire_detector else None
+        return detections, poses, fire
+
+    def _spawn(self, coro) -> None:
+        """Run ``coro`` in the background so the video never waits for a siren or a Telegram call."""
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
 
     async def _process_loop(self, entry: _CameraEntry) -> None:
-        from app.alerts.dispatcher import AlertDispatcher
-        from app.alerts.email_handler import EmailHandler
-        from app.alerts.webhook_handler import WebhookHandler
-        from app.alerts.db_handler import DatabaseHandler
-
-        handlers = [DatabaseHandler()]
-        if settings.SENDER_EMAIL:
-            handlers.append(EmailHandler())
-        if settings.WEBHOOK_URL:
-            handlers.append(WebhookHandler(settings.WEBHOOK_URL))
-        dispatcher = AlertDispatcher(handlers)
-
         camera_id = entry.camera_id
         loop = asyncio.get_event_loop()
 
@@ -157,15 +181,51 @@ class CameraManager:
                     await asyncio.sleep(0.05)
                     continue
 
+                entry.frame_no += 1
+                look_for_fire = (
+                    self.fire_detector is not None
+                    and entry.frame_no % max(1, settings.FIRE_EVERY_N_FRAMES) == 0
+                )
                 # Run YOLO in thread pool so we don't block the event loop
-                detections, poses = await loop.run_in_executor(None, self._infer, frame)
+                detections, poses, fire_seen = await loop.run_in_executor(
+                    None, self._infer, frame, look_for_fire
+                )
 
                 persons: list[PersonStatus] | None = None
+                extra: dict[int, set[str]] = {}
+                flags: dict[int, list[str]] = {}
                 if entry.tracker is not None:
                     tracked = entry.tracker.update(
                         [d for d in detections if d.class_name == "Person"]
                     )
                     persons = entry.smoother.update(analyze_persons(tracked, detections, poses))
+
+                    machines = [d for d in detections if is_machine(d)]
+                    for status in persons:
+                        if status.track_id is None:
+                            continue
+                        active: set[str] = set()
+                        if settings.NEAR_MACHINE_ENABLED and near_machine(
+                            status.person, machines, settings.NEAR_MACHINE_MARGIN
+                        ):
+                            active.add("NEAR-Machine")
+                        if settings.MAN_DOWN_ENABLED and is_person_down(status.person, status.pose):
+                            active.add("MAN-Down")
+                        if active:
+                            extra[status.track_id] = active
+                            flags[status.track_id] = sorted(active)
+
+                    if entry.counter is not None:
+                        height, width = frame.shape[:2]
+                        feet = {
+                            s.track_id: ((s.person.x1 + s.person.x2) / 2 / width, s.person.y2 / height)
+                            for s in persons
+                            if s.track_id is not None
+                        }
+                        from app.db.crossings import record_crossing
+
+                        for track_id, direction in entry.counter.update(feet):
+                            self._spawn(record_crossing(camera_id, track_id, direction))
 
                 hardhat_count = sum(1 for d in detections if d.class_name == "Hardhat")
                 vest_count = sum(1 for d in detections if d.class_name == "Safety Vest")
@@ -176,11 +236,17 @@ class CameraManager:
                     "vest_count": vest_count,
                     "person_count": person_count,
                     "total_detections": len(detections),
+                    "fire_seen": sorted(fire_seen) if fire_seen else [],
                 }
                 if persons is not None:
                     entry.latest_counts.update({
                         "unique_person_count": entry.tracker.total_tracks,
                         "non_compliant_count": sum(1 for p in persons if not p.has_hardhat),
+                        "no_vest_count": sum(1 for p in persons if not p.has_vest),
+                        "near_machine_count": sum(
+                            1 for kinds in extra.values() if "NEAR-Machine" in kinds
+                        ),
+                        "man_down_count": sum(1 for kinds in extra.values() if "MAN-Down" in kinds),
                         "persons": [
                             {
                                 "track_id": p.track_id,
@@ -194,10 +260,12 @@ class CameraManager:
 
                 # Check for violations (quick pre-check before saving frame)
                 if persons is not None:
-                    violations = self._checker.check_tracks(camera_id, persons)
+                    violations = self._checker.check_tracks(camera_id, persons, extra=extra)
                 else:
                     violation = self._checker.check(camera_id, detections)
                     violations = [violation] if violation is not None else []
+                if fire_seen is not None:
+                    violations += self._checker.check_scene(camera_id, fire_seen)
 
                 if violations:
                     frame_dir = os.path.join(settings.FRAMES_DIR, f"camera_{camera_id}")
@@ -208,13 +276,18 @@ class CameraManager:
                     entry.alert_sent_until = time.time() + 3.0
                     for violation in violations:
                         violation.frame_path = frame_path
-                        await dispatcher.dispatch(violation)
+                        self._spawn(self._dispatcher.dispatch(violation))
 
                 # Annotate frame for MJPEG stream
                 show_alert = time.time() < entry.alert_sent_until
                 annotated = annotate_frame(
                     frame, detections, hardhat_count, vest_count, person_count, show_alert,
                     persons=persons,
+                    count_line=(
+                        (entry.counter.spec.start, entry.counter.spec.end) if entry.counter else None
+                    ),
+                    flags=flags,
+                    fire_seen=sorted(fire_seen) if fire_seen else None,
                 )
                 resized = cv2.resize(annotated, (640, 480))
                 _, jpeg = cv2.imencode(".jpg", resized, [cv2.IMWRITE_JPEG_QUALITY, 70])
