@@ -1,26 +1,17 @@
 <div align="center">
 
-<a href="Visuals/ppe-detection-demo.mp4">
-  <img src="Visuals/demo-video.webp" alt="Construction PPE Detection — live demo of worker tracking and pose estimation" width="100%" />
-</a>
+# MineGuard AI
+### Smart safety monitoring for mines
 
-<sub>▶ <a href="Visuals/ppe-detection-demo.mp4">Watch the full-quality video</a></sub>
+<img src="Visuals/mineguard-dashboard.png" alt="MineGuard AI dashboard: a live mine pit camera with an excavator and a dumper, counters for people in view, without helmet, without jacket, near a machine, man down and inside now, and the newest alerts" width="100%" />
 
-# 🦺 Construction Safety Detection
-### Real-time PPE monitoring with YOLOv8 — scalable API, web dashboard, and multi-camera support
+**Watches a mine's camera feeds and raises the alarm for a missing helmet or jacket, a worker too close to a machine, a worker down, and fire or smoke: a siren and a Hindi voice on site, and a photo to the supervisors' Telegram group.**
 
-[![Python](https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-orange)](https://github.com/ultralytics/ultralytics)
-[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/Ansarimajid/Construction-PPE-Detection/pulls)
-
-**Detect helmets, vests, and masks in real-time — log every violation, stream live feeds to a web dashboard, and alert your team instantly.**
-
-[Features](#-features) · [Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Architecture](#-architecture) · [Contributing](#-contributing)
+[What it adds](#mine-edition-this-fork) · [Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Architecture](#-architecture)
 
 </div>
+
+Mini project by Naman Jaiswal at NIT Rourkela. MineGuard is built on [Construction-PPE-Detection](https://github.com/Ansarimajid/Construction-PPE-Detection) by Ansari Majid Ali (MIT licence). Everything from "Why This Project?" down is that project's own documentation, kept as it was.
 
 ---
 
@@ -37,6 +28,8 @@ This copy adds what a mine needs on top of the helmet and vest detector. Everyth
 | Head count | People walking in and out across a line at the entry; `GET /api/v1/headcount` and "Inside now" on the dashboard | `COUNT_LINES_FILE` |
 | Man down | A worker lying on the ground for 10 s | `MAN_DOWN_ENABLED` |
 | Fire and smoke | A second model, checked every 5th frame | `FIRE_ENABLED`, `FIRE_MODEL_PATH` |
+
+<img src="Visuals/mineguard-features.png" alt="MineGuard AI Features screen: helmet check, jacket check, too close to a machine, man down, fire and smoke, and head count at the entry, each with when it alarms and its Hindi message" width="100%" />
 
 ### Set up Telegram (5 minutes, free)
 
